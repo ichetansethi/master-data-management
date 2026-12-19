@@ -5,6 +5,7 @@ from fastapi import Depends, FastAPI
 
 from app.api.ingest import router as ingest_router
 from app.api.leads_upload import router as leads_router
+from app.api.report_templates import router as report_templates_router
 from app.clickhouse import close_clickhouse, connect_clickhouse
 from app.dependencies import get_clickhouse
 from app.login import router as login_router
@@ -23,6 +24,7 @@ app = FastAPI(title="Call Reporting Platform", lifespan=lifespan)
 app.include_router(login_router)
 app.include_router(leads_router)
 app.include_router(ingest_router)
+app.include_router(report_templates_router)
 
 @app.get("/health")
 async def health_check(clickhouse: AsyncClient = Depends(get_clickhouse)):

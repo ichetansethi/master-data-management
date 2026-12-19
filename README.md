@@ -18,9 +18,57 @@ The consumer rejects any `client_id` outside the 10-digit range (`app/org_id.py`
 | `app/api/ingest.py` | `POST /leads/ingest/{connector_id}` - connector-authenticated ingestion |
 | `app/services/ingestion.py` | Shared batching, dedup and per-row fallback |
 | `app/services/s3_ingestion.py` | S3 channel: polls `ingestion/`, writes `success/` and `failure/` |
+| `app/reporting/` | Field catalog, template schemas (`schemas.py`) and template service rules (`template_service.py`) |
 | `app/services/call_outcome_consumer.py` | Kafka -> ClickHouse consumer |
 | `clickhouse/migrations/` | Versioned ClickHouse SQL |
 | `alembic/`, `alembic_app/` | Leads DB and App/Config DB migrations |
+
+## Report templates and schedules
+
+Stored in the App/Config DB (`alembic_app/`). A template defines what a report
+contains and how it is delivered; a schedule only says when to run one.
+
+`report_templates` (columns added for export and delivery):
+
+| Column | Type | Notes |
+|---|---|---|
+| `export_format` | enum `reportexportformat` (`csv`, `xlsx`) | not null, default `csv` |
+| `package_as_zip` | boolean | not null, default `true` |
+| `delivery_method` | enum `reportdeliverymethod` (`email`, `s3`) | not null, default `email`; SFTP is added later with `ALTER TYPE ... ADD VALUE` |
+| `recipients` | JSONB list of emails | not null, default `[]`; the API requires at least one when `delivery_method` is `email` |
+| `timezone` | varchar(50) | not null, default `UTC`; IANA name, validated in the API |
+| `delivery_connector_id` | UUID, FK `connectors.id` | nullable, `ON DELETE RESTRICT`, indexed; required when `delivery_method` is `s3` (`ck_report_templates_s3_needs_connector`) |
+
+`report_schedules` no longer has `recipients` or `timezone`; they moved to the
+template. Request/response models are in `app/reporting/schemas.py`; connector ownership
+and merged-update checks are in `app/reporting/template_service.py`.
+
+### Template filters
+
+`report_templates.filters` is validated by `app/reporting/filters.py`. Unknown keys are rejected.
+
+```json
+{"date_range": {"preset": "last_7_days"},
+ "conditions": [{"field": "call_status", "op": "in", "values": ["answered", "busy"]}]}
+```
+
+| Key | Rule |
+|---|---|
+| `date_range.preset` | `last_day` (the previous calendar day), `last_7_days` or `last_30_days` |
+| `date_range.from` / `to` | Absolute range instead of a preset (ISO dates, not combined with `preset`); `to` not before `from`, at most 366 days inclusive |
+| `conditions` | At most 20. Each is `{field, op, values}`; `op` is `in` only, with 1 to 100 scalar values |
+| `conditions[].field` | Any valid catalog field; it need not be one of the template's `fields` |
+| `call_status` values | `answered`, `busy`, `no_answer` or `failed` |
+
+Rules per `report_scope`, checked on create and on the merged result of an update:
+
+| Scope | Needs |
+|---|---|
+| `daily` | A one-day `date_range`: `last_day`, or `from` equal to `to` |
+| `campaign` | A condition on `campaign_id` |
+| `custom` | A `date_range` |
+
+An update that changes neither `report_scope` nor `filters` does not re-check these rules.
 
 ## Milestone 2: ingestion channels
 

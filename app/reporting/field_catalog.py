@@ -41,22 +41,25 @@ class FieldDefinition:
     name: str
     source: FieldSource
     type: FieldType
+    # Label shown in report headers unless the template overrides it. Dynamic
+    # (audit./lead.) fields have none, so templates must name them.
+    default_label: str | None = None
 
 
-def _fixed(name: str, type_: FieldType) -> FieldDefinition:
-    return FieldDefinition(name, name, FieldSource.CALL_CORE, type_)
+def _fixed(name: str, type_: FieldType, label: str) -> FieldDefinition:
+    return FieldDefinition(name, name, FieldSource.CALL_CORE, type_, label)
 
 
 FIXED_FIELDS: dict[str, FieldDefinition] = {
     f.ref: f
     for f in (
-        _fixed("call_id", FieldType.STRING),
-        _fixed("customer_id", FieldType.STRING),
-        _fixed("campaign_id", FieldType.STRING),
-        _fixed("call_status", FieldType.STRING),
-        _fixed("duration_seconds", FieldType.INTEGER),
-        _fixed("language", FieldType.STRING),
-        _fixed("call_started_at", FieldType.DATETIME),
+        _fixed("call_id", FieldType.STRING, "Call ID"),
+        _fixed("customer_id", FieldType.STRING, "Customer ID"),
+        _fixed("campaign_id", FieldType.STRING, "Campaign ID"),
+        _fixed("call_status", FieldType.STRING, "Call Status"),
+        _fixed("duration_seconds", FieldType.INTEGER, "Duration (seconds)"),
+        _fixed("language", FieldType.STRING, "Language"),
+        _fixed("call_started_at", FieldType.DATETIME, "Call Start Time"),
     )
 }
 
