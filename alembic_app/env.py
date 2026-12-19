@@ -6,6 +6,9 @@ from app.models.clients import Clients
 from app.models.roles import Roles
 from app.models.users import Users
 from app.models.connector import Connector
+from app.models.report_template import ReportTemplate
+from app.models.report_schedule import ReportSchedule
+from app.models.report_run import ReportRun
 from alembic import context
 
 from app.database_app import BaseApp
