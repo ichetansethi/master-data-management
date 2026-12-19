@@ -9,6 +9,7 @@ from app.models.connector import Connector
 from app.models.report_template import ReportTemplate
 from app.models.report_schedule import ReportSchedule
 from app.models.report_run import ReportRun
+from app.models.audit_log import AuditLog
 from alembic import context
 
 from app.database_app import BaseApp
