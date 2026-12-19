@@ -16,6 +16,16 @@ class ReportScope(str, enum.Enum):
     CUSTOM = "custom"
 
 
+class ReportExportFormat(str, enum.Enum):
+    CSV = "csv"
+    XLSX = "xlsx"
+
+
+class ReportDeliveryMethod(str, enum.Enum):
+    EMAIL = "email"
+    S3 = "s3"
+
+
 class ReportTemplate(BaseApp):
 
     __tablename__ = "report_templates"
@@ -31,6 +41,26 @@ class ReportTemplate(BaseApp):
     created_by: Mapped[uuid.UUID | None] = mapped_column(PG_UUID, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     # Retire a template without deleting it; its runs keep their snapshot.
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
+    export_format: Mapped[ReportExportFormat] = mapped_column(
+        Enum(ReportExportFormat, name="reportexportformat", values_callable=lambda e: [m.value for m in e]),
+        nullable=False,
+        default=ReportExportFormat.CSV,
+        server_default="csv",
+    )
+    package_as_zip: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
+    # SFTP is added later with ALTER TYPE ... ADD VALUE.
+    delivery_method: Mapped[ReportDeliveryMethod] = mapped_column(
+        Enum(ReportDeliveryMethod, name="reportdeliverymethod", values_callable=lambda e: [m.value for m in e]),
+        nullable=False,
+        default=ReportDeliveryMethod.EMAIL,
+        server_default="email",
+    )
+    # List of email addresses; the API requires at least one when delivery_method is email.
+    recipients: Mapped[list[str]] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+    # IANA name, e.g. "Asia/Kolkata"; validated in the API.
+    timezone: Mapped[str] = mapped_column(String(50), nullable=False, server_default="UTC")
+    # RESTRICT so a connector in use can't be deleted.
+    delivery_connector_id: Mapped[uuid.UUID | None] = mapped_column(PG_UUID, ForeignKey("connectors.id", ondelete="RESTRICT"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 
@@ -42,6 +72,12 @@ class ReportTemplate(BaseApp):
             "name",
             unique=True,
             postgresql_where=text("is_active"),
+        ),
+        # Postgres doesn't index foreign keys automatically.
+        Index("ix_report_templates_delivery_connector_id", "delivery_connector_id"),
+        CheckConstraint(
+            "delivery_method <> 's3' OR delivery_connector_id IS NOT NULL",
+            name="ck_report_templates_s3_needs_connector",
         ),
         CheckConstraint(
             f"org_id BETWEEN {ORG_ID_MIN} AND {ORG_ID_MAX}",

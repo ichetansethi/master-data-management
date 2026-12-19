@@ -3,7 +3,7 @@ from datetime import datetime
 
 from sqlalchemy import BigInteger, Boolean, CheckConstraint, ForeignKey, Index, String, func, text, true
 from sqlalchemy.orm import Mapped, mapped_column
-from sqlalchemy.dialects.postgresql import UUID as PG_UUID, JSONB, TIMESTAMP
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID, TIMESTAMP
 
 from app.database_app import BaseApp
 from app.org_id import ORG_ID_MAX, ORG_ID_MIN
@@ -17,10 +17,6 @@ class ReportSchedule(BaseApp):
     org_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("clients.id"), nullable=False)
     report_template_id: Mapped[uuid.UUID] = mapped_column(PG_UUID, ForeignKey("report_templates.id", ondelete="RESTRICT"), nullable=False)
     cron_expression: Mapped[str] = mapped_column(String(100), nullable=False)
-    # IANA name, e.g. "Asia/Kolkata".
-    timezone: Mapped[str] = mapped_column(String(50), nullable=False, server_default="UTC")
-    # List of email addresses.
-    recipients: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
     last_run_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
     # Stored in UTC.
