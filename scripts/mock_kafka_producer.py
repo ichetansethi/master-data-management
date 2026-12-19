@@ -49,6 +49,7 @@ def events_for(lead) -> list[dict]:
             "language": random.choice(("hi", "en")),
             "call_started_at": call_started_at,
             "event_version": 1,
+            "lead_attributes": lead.lead_attributes,
         }
     ]
     if call_status != "answered":
@@ -85,7 +86,7 @@ def events_for(lead) -> list[dict]:
 async def main(leads: int, org_id: int | None) -> None:
     try:
         async with AsyncSessionLocal() as session:
-            stmt = select(Leads.id, Leads.org_id, Leads.customer_id)
+            stmt = select(Leads.id, Leads.org_id, Leads.customer_id, Leads.lead_attributes)
             if org_id is not None:
                 stmt = stmt.where(Leads.org_id == org_id)
             # shortcut: random() reads the whole leads table, replace before this runs against a production-sized table

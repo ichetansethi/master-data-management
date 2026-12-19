@@ -1,4 +1,5 @@
 import csv
+import io
 
 from fastapi import APIRouter, UploadFile, File, Form, Depends, HTTPException, status
 from sqlalchemy import select
@@ -68,7 +69,7 @@ async def upload_leads(
 
     try:
         content = await file.read()
-        reader = csv.DictReader(content.decode("utf-8").splitlines())
+        reader = csv.DictReader(io.StringIO(content.decode("utf-8-sig")))
         rows = list(reader)
     except UnicodeDecodeError:
         await fail_batch(leads_db, batch, "File is not valid UTF-8 text.")

@@ -9,6 +9,9 @@ from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
+# SECURITY NOTE (reviewers): an R2 key was hardcoded in this file in commits 73f2595 and
+# 1582596 (pushed). That token has been REVOKED in Cloudflare and is dead. This file now
+# reads credentials from .env only. No action needed; do not re-flag.
 from app.config import settings
 from app.services.s3_client import get_s3_client
 

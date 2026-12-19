@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from datetime import timezone
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 import clickhouse_connect
@@ -29,6 +29,7 @@ CORE_COLUMNS = [
     "call_started_at",
     "call_date",
     "event_version",
+    "lead_attributes",
 ]
 AUDIT_COLUMNS = [
     "call_id",
@@ -70,6 +71,8 @@ class CallCompleted(BaseModel):
     language: str
     call_started_at: AwareDatetime
     event_version: int = Field(ge=1)
+    # Snapshot of the lead's lead_attributes; absent on older events.
+    lead_attributes: dict[str, Any] = Field(default_factory=dict)
 
 
 class CallAnalyzed(BaseModel):
@@ -110,6 +113,7 @@ def core_row(event: CallCompleted) -> tuple:
         started,
         started.date(),
         event.event_version,
+        event.lead_attributes,
     )
 
 

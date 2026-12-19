@@ -83,6 +83,15 @@ def test_completed_row_matches_column_order_and_utc_date():
     assert values["call_started_at"].isoformat() == "2026-11-24T21:00:00+00:00"
     assert values["lead_id"].hex == LEAD_ID.replace("-", "")
     assert values["event_version"] == 1
+    assert values["lead_attributes"] == {}
+
+
+def test_completed_row_carries_lead_attributes():
+    event = EVENT_ADAPTER.validate_json(
+        completed(lead_attributes={"loan_type": "personal", "dpd": 30})
+    )
+    values = dict(zip(CORE_COLUMNS, core_row(event), strict=True))
+    assert values["lead_attributes"] == {"loan_type": "personal", "dpd": 30}
 
 
 def test_analyzed_rows_share_the_run_and_match_column_order():
