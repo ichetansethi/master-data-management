@@ -15,7 +15,7 @@ from app.models.users import Users
 from app.org_id import is_ten_digit_org_id
 from app.reporting.query_engine import build_report_query
 from app.reporting.runs import snapshot_of
-from app.reporting.schedule_service import reschedule_template
+from app.reporting.schedule_service import deactivate_template_schedules, reschedule_template
 from app.reporting.schemas import (
     ReportRunRead,
     ReportTemplateCreate,
@@ -74,6 +74,13 @@ def _audit(request: Request, user: Users, org_id: int, action: str, resource_id,
         event_metadata=meta,
         ip_address=request.client.host if request.client else None,
     )
+
+
+async def _retire_schedules(db: AsyncSession, request: Request, user: Users, template: ReportTemplate):
+    """Same transaction as the template change, with one audit row per schedule."""
+    for schedule in await deactivate_template_schedules(db, template):
+        db.add(_audit(request, user, template.org_id, audit_actions.SCHEDULE_DEACTIVATED, schedule.id,
+                      {"reason": "template_deactivated"}, resource_type="report_schedule"))
 
 
 async def _commit(db: AsyncSession) -> None:
@@ -172,9 +179,32 @@ async def update(
         else audit_actions.TEMPLATE_UPDATED
     )
     db.add(_audit(request, user, target_org, action, template.id, {"changed": changed}))
+    if was_active and not template.is_active:
+        await _retire_schedules(db, request, user, template)
     await _commit(db)
     await db.refresh(template)  # updated_at is set server-side on UPDATE
     return template
+
+
+@router.get("/{template_id}/runs", response_model=list[ReportRunRead])
+async def list_runs(
+    template_id: uuid.UUID,
+    org_id: int | None = Query(None),
+    run_status: ReportRunStatus | None = Query(None, alias="status"),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    user: Users = Depends(template_viewer),
+    db: AsyncSession = Depends(get_db),
+):
+    target_org = resolve_org_id(user, org_id)
+    await _get_template(db, target_org, template_id)  # 404 for another org's template
+    query = select(ReportRun).where(
+        ReportRun.report_template_id == template_id, ReportRun.org_id == target_org
+    )
+    if run_status is not None:
+        query = query.where(ReportRun.status == run_status)
+    query = query.order_by(ReportRun.created_at.desc(), ReportRun.id).limit(limit).offset(offset)
+    return (await db.execute(query)).scalars().all()
 
 
 @router.post("/{template_id}/runs", response_model=ReportRunRead, status_code=status.HTTP_201_CREATED)
@@ -228,5 +258,6 @@ async def deactivate(
     if template.is_active:
         template.is_active = False
         db.add(_audit(request, user, target_org, audit_actions.TEMPLATE_DEACTIVATED, template.id))
+        await _retire_schedules(db, request, user, template)
         await _commit(db)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

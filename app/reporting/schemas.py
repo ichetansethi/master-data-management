@@ -206,3 +206,15 @@ class ReportRunRead(BaseModel):
     status: ReportRunStatus
     triggered_by_user_id: uuid.UUID | None
     created_at: datetime
+    scheduled_for: datetime | None
+    retry_count: int
+    error_message: str | None
+    file_s3_key: str | None
+    generated_at: datetime | None
+    delivered_at: datetime | None
+
+
+class ReportRunDetail(ReportRunRead):
+    """One run with the template copy it was generated from. Lists leave it out."""
+
+    template_snapshot: dict

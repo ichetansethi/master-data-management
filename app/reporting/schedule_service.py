@@ -73,16 +73,30 @@ async def update_schedule(
     return schedule
 
 
+async def _active_schedules(db: AsyncSession, template: ReportTemplate) -> list[ReportSchedule]:
+    query = select(ReportSchedule).where(
+        ReportSchedule.report_template_id == template.id,
+        ReportSchedule.org_id == template.org_id,
+        ReportSchedule.is_active,
+    )
+    return list((await db.execute(query)).scalars().all())
+
+
 async def reschedule_template(db: AsyncSession, template: ReportTemplate) -> None:
     """Recompute next_run_at for a template's active schedules after its timezone changes."""
-    schedules = (
-        await db.execute(
-            select(ReportSchedule).where(
-                ReportSchedule.report_template_id == template.id,
-                ReportSchedule.org_id == template.org_id,
-                ReportSchedule.is_active,
-            )
-        )
-    ).scalars().all()
-    for schedule in schedules:
+    for schedule in await _active_schedules(db, template):
         schedule.next_run_at = next_run_at(schedule.cron_expression, template.timezone)
+
+
+async def deactivate_template_schedules(
+    db: AsyncSession, template: ReportTemplate
+) -> list[ReportSchedule]:
+    """Switch off a retired template's active schedules and return them.
+
+    Reactivating the template does not switch them back on.
+    """
+    schedules = await _active_schedules(db, template)
+    for schedule in schedules:
+        schedule.is_active = False
+        schedule.next_run_at = None
+    return schedules

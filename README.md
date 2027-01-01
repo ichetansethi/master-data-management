@@ -76,10 +76,12 @@ An update that changes neither `report_scope` nor `filters` does not re-check th
 |---|---|
 | `POST`/`PATCH`/`DELETE /report-schedules` | ADMIN, ORG_ADMIN |
 | `GET /report-schedules` | ADMIN, ORG_ADMIN, SUPERVISOR, AUDITOR, CAMPAIGN_MANAGER |
+| `GET /report-templates/{id}/runs` (`status`, `limit`, `offset`), `GET /report-runs` (`status`, `limit`, `offset`), `GET /report-runs/{id}` | ADMIN, ORG_ADMIN, SUPERVISOR, AUDITOR, CAMPAIGN_MANAGER |
 | `POST /report-templates/{id}/runs` | ADMIN, ORG_ADMIN, SUPERVISOR, CAMPAIGN_MANAGER |
 
 - `cron_expression` has 5 fields, parsed by `cronsim` in the template's timezone; `next_run_at` is UTC. Changing the template's timezone recomputes it.
-- Deactivating a template leaves its schedules as they are, so the scheduler must skip inactive templates.
+- A schedule can run at most once an hour: the minute field must be a single number.
+- Deactivating a template also deactivates its schedules. Reactivating it does not turn them back on.
 - A run is created as `pending`; the report worker generates and delivers it.
 - `app/reporting/query_engine.py` builds the ClickHouse query from `template_snapshot`. Date presets are whole days before the run's local date (pass the run's `created_at`, or `scheduled_for`). `audit.<id>` is the `answer` from the call's latest analysis. A missing `lead.<name>` is an empty string. `call_started_at` comes back in UTC.
 
