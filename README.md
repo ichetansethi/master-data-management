@@ -91,9 +91,18 @@ An update that changes neither `report_scope` nor `filters` does not re-check th
 
 - A failed attempt is retried after 1, 2 and 4 minutes (`REPORT_MAX_RETRIES=3`). After that, or on an error that retrying won't fix, the run stays `failed` with a `report.failed` audit entry. There is no re-run endpoint; trigger a new run.
 - After downtime, each schedule gets one catch-up run.
-- Reports are CSV only. Cells that look like formulas are neutralised. A template field's `format` is not applied.
+- **CSV only.** XLSX was measured and dropped: it was about ten times slower to write than CSV, and one sheet holds at most 1,048,576 rows. Zip packaging is available.
+- Cells that look like formulas are neutralised. A template field's `format` is not applied.
 - Email goes out in batches of `SMTP_BATCH_SIZE`; a retry can resend earlier batches. Files over `EMAIL_MAX_ATTACHMENT_MB` fail. Set the `SMTP_*` variables to enable email.
 - S3 delivery writes `<prefix>/reports/<run_id>/<file>` in the connector's bucket and records it in `file_s3_key`.
+
+#### ClickHouse memory capacity
+
+Each report query may use up to `CLICKHOUSE_REPORT_MAX_MEMORY_MB` (3072). A query that needs more fails the run without retry, and so, currently, does one that fails because the whole server is out of memory.
+
+Keep **worker processes × reports per worker × cap** below ClickHouse's memory limit, with room left for consumer inserts and merges. A worker can run `REPORT_WORKER_CONCURRENCY + 1` reports at once (the extra slot is for the 10-second tick, which is idle most of the time). With the defaults that is 1 × 3 × 3072 MB = 9 GB, more than the 7.75 GB used in the scale test. On a server that size, set `REPORT_WORKER_CONCURRENCY=1`: 1 × 2 × 3072 MB = 6 GB.
+
+Results of the 100M-row test: [docs/scale-test.md](docs/scale-test.md).
 
 ## Milestone 2: ingestion channels
 
