@@ -18,7 +18,6 @@ class ReportScope(str, enum.Enum):
 
 class ReportExportFormat(str, enum.Enum):
     CSV = "csv"
-    XLSX = "xlsx"
 
 
 class ReportDeliveryMethod(str, enum.Enum):

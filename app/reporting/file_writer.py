@@ -1,4 +1,4 @@
-"""Write report rows to CSV or XLSX, optionally zipped, without holding them in memory."""
+"""Write report rows to CSV, optionally zipped, without holding them in memory."""
 import csv
 import re
 import time
@@ -8,12 +8,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from openpyxl import Workbook
-from openpyxl.cell import WriteOnlyCell
-from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
-
-XLSX_MAX_ROWS = 1_048_576  # per sheet, including the header
-XLSX_MAX_CELL = 32_767
 _FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
 
 
@@ -60,39 +54,6 @@ def _write_csv(path: Path, headers, rows) -> int:
     return count
 
 
-def _write_xlsx(path: Path, headers, rows) -> int:
-    book = Workbook(write_only=True)
-    sheet = None
-    count = used = 0
-
-    def cell(value):
-        if isinstance(value, datetime):
-            return value.replace(tzinfo=None)  # Excel has no timezones
-        if isinstance(value, str):
-            value = ILLEGAL_CHARACTERS_RE.sub("", value)[:XLSX_MAX_CELL]
-            if value.startswith("="):  # keep it as text, not a formula
-                text = WriteOnlyCell(sheet, value=value)
-                text.data_type = "s"
-                return text
-        return value
-
-    def new_sheet():
-        nonlocal sheet, used
-        sheet = book.create_sheet(f"Report {len(book.sheetnames) + 1}")
-        sheet.append([cell(h) for h in headers])
-        used = 1
-
-    new_sheet()
-    for row in rows:
-        if used >= XLSX_MAX_ROWS:
-            new_sheet()
-        sheet.append([cell(v) for v in row])
-        used += 1
-        count += 1
-    book.save(path)
-    return count
-
-
 def write_report(
     directory: Path,
     *,
@@ -105,10 +66,11 @@ def write_report(
     deadline: float | None = None,
 ) -> tuple[Path, int]:
     """``blocks`` yields lists of rows. Returns the file to deliver and its row count."""
+    if export_format != "csv":  # e.g. a run snapshotted before XLSX was dropped
+        raise ValueError(f"unsupported export format: {export_format!r}")
     path = directory / filename
     rows = _checked(blocks, ZoneInfo(timezone_name), deadline)
-    writer = _write_xlsx if export_format == "xlsx" else _write_csv
-    count = writer(path, headers, rows)
+    count = _write_csv(path, headers, rows)
     if not package_as_zip:
         return path, count
     archive = path.with_suffix(".zip")

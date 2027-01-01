@@ -3,6 +3,8 @@
 Run on 2027-01-01 on one laptop: Docker limited to 10 CPUs and 7.75 GB, ClickHouse 25.8.
 The figures describe that machine, not production.
 
+XLSX export was removed after this run, so the XLSX figures below are historical.
+
 ## Result
 
 | Pass mark | Result |

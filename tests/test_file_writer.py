@@ -4,9 +4,7 @@ import zipfile
 from datetime import datetime
 
 import pytest
-from openpyxl import load_workbook
 
-from app.reporting import file_writer
 from app.reporting.file_writer import report_filename, write_report
 
 
@@ -23,16 +21,10 @@ def test_csv_uses_local_time_and_neutralises_formulas(tmp_path):
     assert got == [["'=Name", "When"], ["'=cmd()", "2027-01-01 15:30:00+05:30"], ["-5", ""]]
 
 
-def test_xlsx_splits_sheets_and_keeps_formulas_as_text(tmp_path, monkeypatch):
-    monkeypatch.setattr(file_writer, "XLSX_MAX_ROWS", 3)  # header + 2 rows
-    path, count = write(tmp_path, "xlsx", rows=[("=1+1", datetime(2027, 1, 1, 10)),
-                                                ("b\x00", None), ("c", None)])
-    book = load_workbook(path)
-    assert count == 3 and book.sheetnames == ["Report 1", "Report 2"]
-    first, second = book.worksheets
-    assert (first["A2"].value, first["A2"].data_type) == ("=1+1", "s")
-    assert first["B2"].value == datetime(2027, 1, 1, 15, 30) and first["A3"].value == "b"
-    assert [r[0] for r in second.iter_rows(values_only=True)] == ["=Name", "c"]
+def test_unsupported_format_writes_nothing(tmp_path):
+    with pytest.raises(ValueError, match="unsupported export format"):
+        write(tmp_path, "xlsx", rows=[("a", None)])
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_zip_replaces_the_plain_file(tmp_path):

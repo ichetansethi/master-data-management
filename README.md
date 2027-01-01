@@ -32,7 +32,7 @@ contains and how it is delivered; a schedule only says when to run one.
 
 | Column | Type | Notes |
 |---|---|---|
-| `export_format` | enum `reportexportformat` (`csv`, `xlsx`) | not null, default `csv` |
+| `export_format` | enum `reportexportformat` | not null, `csv` only (the DB type still lists `xlsx`, which the app no longer accepts) |
 | `package_as_zip` | boolean | not null, default `true` |
 | `delivery_method` | enum `reportdeliverymethod` (`email`, `s3`) | not null, default `email`; SFTP is added later with `ALTER TYPE ... ADD VALUE` |
 | `recipients` | JSONB list of emails | not null, default `[]`; the API requires at least one when `delivery_method` is `email` |
@@ -91,7 +91,7 @@ An update that changes neither `report_scope` nor `filters` does not re-check th
 
 - A failed attempt is retried after 1, 2 and 4 minutes (`REPORT_MAX_RETRIES=3`). After that, or on an error that retrying won't fix, the run stays `failed` with a `report.failed` audit entry. There is no re-run endpoint; trigger a new run.
 - After downtime, each schedule gets one catch-up run.
-- XLSX continues on a new sheet after 1,048,575 rows. Cells that look like formulas are neutralised. A template field's `format` is not applied.
+- Reports are CSV only. Cells that look like formulas are neutralised. A template field's `format` is not applied.
 - Email goes out in batches of `SMTP_BATCH_SIZE`; a retry can resend earlier batches. Files over `EMAIL_MAX_ATTACHMENT_MB` fail. Set the `SMTP_*` variables to enable email.
 - S3 delivery writes `<prefix>/reports/<run_id>/<file>` in the connector's bucket and records it in `file_s3_key`.
 

@@ -211,6 +211,13 @@ def test_rename_into_clash_is_409_and_retired_name_is_reusable(db):
     assert create(name="A").status_code == 201
 
 
+def test_xlsx_export_is_rejected(db):
+    assert create(export_format="xlsx").status_code == 422
+    assert db.templates == []
+    tid = create().json()["id"]
+    assert call("PATCH", f"/report-templates/{tid}", json={"export_format": "xlsx"}).status_code == 422
+
+
 def test_delivery_rule_violations_are_422(db):
     assert create(recipients=[]).status_code == 422
     assert create(delivery_method="s3", recipients=[]).status_code == 422
