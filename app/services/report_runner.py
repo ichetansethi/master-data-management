@@ -37,7 +37,7 @@ _OUT_OF_MEMORY = re.compile(r"\b241\b|MEMORY_LIMIT_EXCEEDED")
 
 
 class ReportTooLargeError(Exception):
-    """ClickHouse ran out of memory for this report's query."""
+    """This report's query went over its own memory cap."""
 
 
 def _audit(run: ReportRun, action: str, meta: dict | None = None) -> AuditLog:
@@ -140,7 +140,9 @@ def _generate(run_id: uuid.UUID, org_id: int, snapshot: dict, as_of: datetime, d
                 deadline=time.monotonic() + settings.report_timeout_seconds,
             )
     except DatabaseError as exc:
-        if _OUT_OF_MEMORY.search(str(exc)):
+        # "(total)" means the whole server was out of memory, often because of
+        # other queries, so that one is retried like any other failure.
+        if _OUT_OF_MEMORY.search(str(exc)) and "(total)" not in str(exc):
             raise ReportTooLargeError from exc
         raise
     finally:

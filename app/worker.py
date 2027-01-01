@@ -1,11 +1,17 @@
 """Report worker: ``arq app.worker.WorkerSettings``."""
+import asyncio
+import logging
 import uuid
 
-from arq import Retry, cron
+from arq import Retry
 from arq.connections import RedisSettings
 
 from app.config import settings
 from app.services.report_runner import fire_due_schedules, process_run, unfinished_run_ids
+
+logger = logging.getLogger(__name__)
+
+TICK_SECONDS = 10
 
 
 async def run_report(ctx, run_id: str) -> None:
@@ -25,11 +31,31 @@ async def tick(ctx) -> None:
         await ctx["redis"].enqueue_job("run_report", str(run_id), _job_id=f"report-run:{run_id}")
 
 
+async def _tick_forever(ctx) -> None:
+    while True:
+        try:
+            await tick(ctx)
+        except Exception:
+            logger.exception("tick failed")
+        await asyncio.sleep(TICK_SECONDS)
+
+
+# The tick runs beside arq's job slots, so every slot is a report and a long
+# report can't delay schedules. Several workers ticking at once is safe.
+async def startup(ctx) -> None:
+    ctx["ticker"] = asyncio.create_task(_tick_forever(ctx))
+
+
+async def shutdown(ctx) -> None:
+    ctx["ticker"].cancel()
+
+
 class WorkerSettings:
     functions = [run_report]
-    cron_jobs = [cron(tick, second=set(range(0, 60, 10)), run_at_startup=True)]
+    on_startup = startup
+    on_shutdown = shutdown
     redis_settings = RedisSettings.from_dsn(settings.redis_url)
-    max_jobs = settings.report_worker_concurrency + 1  # + the tick
+    max_jobs = settings.report_worker_concurrency  # reports at once, per worker
     # Generation stops itself at report_timeout_seconds; this also allows for delivery.
     job_timeout = settings.report_timeout_seconds * 2
     max_tries = settings.report_max_retries + 5  # report_runs.retry_count is the real limit

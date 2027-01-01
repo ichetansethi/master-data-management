@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+from clickhouse_connect.driver.exceptions import DatabaseError, StreamFailureError
 
 from app import audit_actions
 from app.models.report_run import ReportRunStatus as Status
@@ -125,3 +126,21 @@ def test_query_is_capped_in_memory_and_time(monkeypatch, tmp_path):
         "max_memory_usage": report_runner.settings.clickhouse_report_max_memory_mb * 1024 * 1024,
         "max_execution_time": report_runner.settings.report_timeout_seconds,
     }
+
+
+@pytest.mark.parametrize("error,expected", [
+    (DatabaseError("Code: 241. DB::Exception: Query memory limit exceeded"),
+     report_runner.ReportTooLargeError),
+    (StreamFailureError("Code: 241. DB::Exception: Query memory limit exceeded"),
+     report_runner.ReportTooLargeError),
+    (DatabaseError("Code: 241. DB::Exception: (total) memory limit exceeded"), DatabaseError),
+    (DatabaseError("Code: 60. DB::Exception: Unknown table"), DatabaseError),
+])
+def test_only_the_per_query_memory_limit_is_permanent(monkeypatch, tmp_path, error, expected):
+    client = MagicMock()
+    client.query_row_block_stream.side_effect = error
+    monkeypatch.setattr(report_runner.clickhouse_connect, "get_client", lambda **_: client)
+    snapshot = {"name": "R", "timezone": "UTC", "filters": None, "export_format": "csv",
+                "package_as_zip": False, "fields": [{"source_field": "call_id", "display_label": "Call"}]}
+    with pytest.raises(expected):
+        report_runner._generate(uuid.uuid4(), 1234567890, snapshot, datetime.now(timezone.utc), tmp_path)

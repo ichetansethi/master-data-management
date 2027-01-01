@@ -98,8 +98,8 @@ Everything is in the `call_reporting_scale` database and the `scale-*` Kafka top
 ## Decisions after the test
 
 - **Consumer batch size:** the default `KAFKA_CONSUMER_MAX_RECORDS` went from 500 to 5,000.
-- **Memory cap:** each report query is limited to `CLICKHOUSE_REPORT_MAX_MEMORY_MB` (3072). An
-  out-of-memory report fails without retry. The capacity rule is in the README.
+- **Memory cap:** each report query is limited to `CLICKHOUSE_REPORT_MAX_MEMORY_MB` (3072). A report
+  over its own cap fails without retry; a server-wide out-of-memory error is retried. The capacity rule is in the README.
 - **XLSX:** measured and dropped. Reports are CSV only: XLSX was about ten times slower, and one
   sheet holds at most 1,048,576 rows.
 

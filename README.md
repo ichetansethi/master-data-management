@@ -98,9 +98,9 @@ An update that changes neither `report_scope` nor `filters` does not re-check th
 
 #### ClickHouse memory capacity
 
-Each report query may use up to `CLICKHOUSE_REPORT_MAX_MEMORY_MB` (3072). A query that needs more fails the run without retry, and so, currently, does one that fails because the whole server is out of memory.
+Each report query may use up to `CLICKHOUSE_REPORT_MAX_MEMORY_MB` (3072). A query that needs more fails the run without retry. If the whole server is out of memory (`(total) memory limit exceeded`), the run is retried.
 
-Keep **worker processes × reports per worker × cap** below ClickHouse's memory limit, with room left for consumer inserts and merges. A worker can run `REPORT_WORKER_CONCURRENCY + 1` reports at once (the extra slot is for the 10-second tick, which is idle most of the time). With the defaults that is 1 × 3 × 3072 MB = 9 GB, more than the 7.75 GB used in the scale test. On a server that size, set `REPORT_WORKER_CONCURRENCY=1`: 1 × 2 × 3072 MB = 6 GB.
+Keep **worker processes × reports per worker × cap** below ClickHouse's memory limit, with room left for consumer inserts and merges. A worker runs at most `REPORT_WORKER_CONCURRENCY` reports at once. With the defaults that is 1 × 2 × 3072 MB = 6 GB, which leaves little room on the 7.75 GB used in the scale test.
 
 Results of the 100M-row test: [docs/scale-test.md](docs/scale-test.md).
 
