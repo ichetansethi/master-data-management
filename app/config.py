@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     report_worker_concurrency: int = 2  # each large report can use hundreds of MB in ClickHouse
     report_max_retries: int = 3
     report_timeout_seconds: int = 900
+    clickhouse_report_max_memory_mb: int = 3072  # per report query
 
     # Email delivery. Sending is disabled until smtp_host and smtp_from are set.
     smtp_host: str = ""

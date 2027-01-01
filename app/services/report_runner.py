@@ -2,6 +2,7 @@
 the arq queue only says which run to look at next."""
 import asyncio
 import logging
+import re
 import tempfile
 import time
 import uuid
@@ -10,6 +11,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import clickhouse_connect
+from clickhouse_connect.driver.exceptions import DatabaseError
 from sqlalchemy import select
 
 from app import audit_actions
@@ -31,6 +33,11 @@ logger = logging.getLogger(__name__)
 RETRY_BASE_SECONDS = 60
 BATCH = 500
 UNFINISHED = (ReportRunStatus.PENDING, ReportRunStatus.RUNNING, ReportRunStatus.RETRYING)
+_OUT_OF_MEMORY = re.compile(r"\b241\b|MEMORY_LIMIT_EXCEEDED")
+
+
+class ReportTooLargeError(Exception):
+    """ClickHouse ran out of memory for this report's query."""
 
 
 def _audit(run: ReportRun, action: str, meta: dict | None = None) -> AuditLog:
@@ -113,7 +120,15 @@ def _generate(run_id: uuid.UUID, org_id: int, snapshot: dict, as_of: datetime, d
         database=settings.clickhouse_database,
     )
     try:
-        with client.query_row_block_stream(query.sql, parameters=query.parameters) as stream:
+        # The error can arrive mid-stream, so the try covers the file writing too.
+        with client.query_row_block_stream(
+            query.sql,
+            parameters=query.parameters,
+            settings={
+                "max_memory_usage": settings.clickhouse_report_max_memory_mb * 1024 * 1024,
+                "max_execution_time": settings.report_timeout_seconds,
+            },
+        ) as stream:
             return write_report(
                 directory,
                 filename=report_filename(snapshot["name"], day, snapshot["export_format"]),
@@ -124,6 +139,10 @@ def _generate(run_id: uuid.UUID, org_id: int, snapshot: dict, as_of: datetime, d
                 timezone_name=snapshot["timezone"],
                 deadline=time.monotonic() + settings.report_timeout_seconds,
             )
+    except DatabaseError as exc:
+        if _OUT_OF_MEMORY.search(str(exc)):
+            raise ReportTooLargeError from exc
+        raise
     finally:
         client.close()
 
@@ -174,6 +193,10 @@ async def process_run(run_id: uuid.UUID) -> timedelta | None:
                         path, snapshot["recipients"], f"Report: {snapshot['name']}",
                         f"Attached is the report '{snapshot['name']}' ({rows} rows).",
                     )
+        except ReportTooLargeError:
+            logger.exception("run %s ran out of ClickHouse memory", run_id)
+            await _fail(db, run, "Report is too large to generate; narrow the date range or filters.")
+            return None
         except DeliveryError as exc:
             await _fail(db, run, str(exc))
             return None

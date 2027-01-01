@@ -3,6 +3,7 @@ import asyncio
 import uuid
 from datetime import datetime, timezone
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -91,3 +92,36 @@ def test_already_delivered_is_not_resent(env):
     env.run.status, env.run.delivered_at = Status.RUNNING, datetime.now(timezone.utc)
     env.go()
     assert env.run.status is Status.SUCCESS and env.sent == []
+
+
+def _raising(exc):
+    def generate(*_args):
+        raise exc
+    return generate
+
+
+def test_oversized_report_fails_without_retry(env, monkeypatch):
+    monkeypatch.setattr(report_runner, "_generate", _raising(report_runner.ReportTooLargeError()))
+    assert env.go() is None
+    assert (env.run.status, env.run.retry_count) == (Status.FAILED, 0)
+    assert env.run.error_message == "Report is too large to generate; narrow the date range or filters."
+    assert env.db.audits == [audit_actions.REPORT_FAILED] and env.sent == []
+
+
+def test_other_generation_errors_are_retried(env, monkeypatch):
+    monkeypatch.setattr(report_runner, "_generate", _raising(RuntimeError("boom")))
+    assert env.go() is not None
+    assert (env.run.status, env.run.retry_count) == (Status.RETRYING, 1)
+
+
+def test_query_is_capped_in_memory_and_time(monkeypatch, tmp_path):
+    client = MagicMock()
+    client.query_row_block_stream.return_value.__enter__.return_value = [[["c1"]]]
+    monkeypatch.setattr(report_runner.clickhouse_connect, "get_client", lambda **_: client)
+    snapshot = {"name": "R", "timezone": "UTC", "filters": None, "export_format": "csv",
+                "package_as_zip": False, "fields": [{"source_field": "call_id", "display_label": "Call"}]}
+    report_runner._generate(uuid.uuid4(), 1234567890, snapshot, datetime.now(timezone.utc), tmp_path)
+    assert client.query_row_block_stream.call_args.kwargs["settings"] == {
+        "max_memory_usage": report_runner.settings.clickhouse_report_max_memory_mb * 1024 * 1024,
+        "max_execution_time": report_runner.settings.report_timeout_seconds,
+    }
