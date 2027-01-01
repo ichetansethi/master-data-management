@@ -18,6 +18,7 @@ from app.dependencies import get_current_user, get_db
 from app.main import app
 from app.models.audit_log import AuditLog
 from app.models.connector import Connector, ConnectorType
+from app.models.report_schedule import ReportSchedule
 from app.models.report_template import ReportTemplate
 from app.models.roles import Roles
 
@@ -47,6 +48,8 @@ class FakeSession:
                     (not any(isinstance(p, uuid.UUID) for p in params) or t.id in params)]
             if "is_active" in str(stmt.whereclause):
                 rows = [t for t in rows if t.is_active]
+        elif entity is ReportSchedule:
+            rows = []
         else:
             raise AssertionError(f"unexpected query on {entity}")
         return SimpleNamespace(
@@ -206,6 +209,13 @@ def test_rename_into_clash_is_409_and_retired_name_is_reusable(db):
     assert call("PATCH", f"/report-templates/{a}", json={"name": "B"}).status_code == 409
     call("DELETE", f"/report-templates/{a}")
     assert create(name="A").status_code == 201
+
+
+def test_xlsx_export_is_rejected(db):
+    assert create(export_format="xlsx").status_code == 422
+    assert db.templates == []
+    tid = create().json()["id"]
+    assert call("PATCH", f"/report-templates/{tid}", json={"export_format": "xlsx"}).status_code == 422
 
 
 def test_delivery_rule_violations_are_422(db):

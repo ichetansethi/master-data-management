@@ -221,7 +221,7 @@ async def consume() -> None:
             )
             try:
                 while True:
-                    fetched = await consumer.getmany(timeout_ms=1000, max_records=500)
+                    fetched = await consumer.getmany(timeout_ms=1000, max_records=settings.kafka_consumer_max_records)
                     if not fetched:
                         continue
                     await _apply_batch_with_retry(fetched, client, producer, consumer)
