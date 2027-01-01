@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     kafka_call_outcomes_partitions: int = 3
     kafka_call_outcomes_dlq_topic: str = "call-outcomes-dlq"
     kafka_consumer_group: str = "call-outcomes-clickhouse"
+    kafka_consumer_max_records: int = 5000  # events per ClickHouse insert; see docs/scale-test.md
 
     # Report worker (arq).
     redis_url: str = "redis://localhost:6379/0"

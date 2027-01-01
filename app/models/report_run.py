@@ -49,6 +49,8 @@ class ReportRun(BaseApp):
     __table_args__ = (
         Index("ix_report_runs_status_created_at", "status", "created_at"),
         Index("ix_report_runs_org_id_created_at", "org_id", desc("created_at")),
+        # Serves "this org's failed runs, newest first".
+        Index("ix_report_runs_org_id_status_created_at", "org_id", "status", desc("created_at")),
         Index("ix_report_runs_report_template_id", "report_template_id"),
         Index("ix_report_runs_report_schedule_id", "report_schedule_id"),
         # One run per schedule fire time; on-demand runs are exempt.
