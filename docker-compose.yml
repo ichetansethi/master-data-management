@@ -64,7 +64,17 @@ services:
         soft: 262144
         hard: 262144
 
+  redis:
+    image: redis:7
+    container_name: call-reporting-platform-redis
+    ports:
+      - "127.0.0.1:6379:6379"
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis_data:/data
+
 volumes:
+  redis_data:
   leads_db_data:
   app_config_db_data:
   kafka_data:

@@ -80,8 +80,18 @@ An update that changes neither `report_scope` nor `filters` does not re-check th
 
 - `cron_expression` has 5 fields, parsed by `cronsim` in the template's timezone; `next_run_at` is UTC. Changing the template's timezone recomputes it.
 - Deactivating a template leaves its schedules as they are, so the scheduler must skip inactive templates.
-- A run is created as `pending`; nothing generates its file yet.
+- A run is created as `pending`; the report worker generates and delivers it.
 - `app/reporting/query_engine.py` builds the ClickHouse query from `template_snapshot`. Date presets are whole days before the run's local date (pass the run's `created_at`, or `scheduled_for`). `audit.<id>` is the `answer` from the call's latest analysis. A missing `lead.<name>` is an empty string. `call_started_at` comes back in UTC.
+
+### Report worker (Milestone 5)
+
+`arq app.worker.WorkerSettings` (needs Redis). Every 10 seconds it fires due schedules and queues unfinished runs. `report_runs` is the source of truth, so losing Redis loses no runs.
+
+- A failed attempt is retried after 1, 2 and 4 minutes (`REPORT_MAX_RETRIES=3`). After that, or on an error that retrying won't fix, the run stays `failed` with a `report.failed` audit entry. There is no re-run endpoint; trigger a new run.
+- After downtime, each schedule gets one catch-up run.
+- XLSX continues on a new sheet after 1,048,575 rows. Cells that look like formulas are neutralised. A template field's `format` is not applied.
+- Email goes out in batches of `SMTP_BATCH_SIZE`; a retry can resend earlier batches. Files over `EMAIL_MAX_ATTACHMENT_MB` fail. Set the `SMTP_*` variables to enable email.
+- S3 delivery writes `<prefix>/reports/<run_id>/<file>` in the connector's bucket and records it in `file_s3_key`.
 
 ## Milestone 2: ingestion channels
 
@@ -116,6 +126,7 @@ python scripts/init_kafka.py
 uvicorn app.main:app
 python scripts/run_poller.py
 python scripts/run_consumer.py
+arq app.worker.WorkerSettings  # report worker
 python scripts/mock_kafka_producer.py --leads 10 [--org-id N]   # test events from existing leads
 pytest tests
 ```

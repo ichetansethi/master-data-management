@@ -97,6 +97,12 @@ async def put_object_bytes(connector, key: str, data: bytes) -> None:
         )
 
 
+async def put_file(connector, key: str, path: str) -> None:
+    """Upload from disk; large files go up in parts without being read into memory."""
+    async with _open_client(connector) as client:
+        await client.upload_file(path, connector.connection_config["bucket"], key)
+
+
 async def delete_object(connector, key: str) -> None:
     """Delete one object. S3 does not complain if the key is already gone,
     which is useful if a poll is retried."""
