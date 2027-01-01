@@ -70,6 +70,19 @@ Rules per `report_scope`, checked on create and on the merged result of an updat
 
 An update that changes neither `report_scope` nor `filters` does not re-check these rules.
 
+### Schedules, runs and the query engine
+
+| Endpoint | Roles |
+|---|---|
+| `POST`/`PATCH`/`DELETE /report-schedules` | ADMIN, ORG_ADMIN |
+| `GET /report-schedules` | ADMIN, ORG_ADMIN, SUPERVISOR, AUDITOR, CAMPAIGN_MANAGER |
+| `POST /report-templates/{id}/runs` | ADMIN, ORG_ADMIN, SUPERVISOR, CAMPAIGN_MANAGER |
+
+- `cron_expression` has 5 fields, parsed by `cronsim` in the template's timezone; `next_run_at` is UTC. Changing the template's timezone recomputes it.
+- Deactivating a template leaves its schedules as they are, so the scheduler must skip inactive templates.
+- A run is created as `pending`; nothing generates its file yet.
+- `app/reporting/query_engine.py` builds the ClickHouse query from `template_snapshot`. Date presets are whole days before the run's local date (pass the run's `created_at`, or `scheduled_for`). `audit.<id>` is the `answer` from the call's latest analysis. A missing `lead.<name>` is an empty string. `call_started_at` comes back in UTC.
+
 ## Milestone 2: ingestion channels
 
 - **CSV upload**: decoded as `utf-8-sig` through `io.StringIO`, so an Excel BOM and quoted multi-line cells are handled.

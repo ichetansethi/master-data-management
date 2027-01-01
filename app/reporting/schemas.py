@@ -11,6 +11,7 @@ from app.models.report_template import (
     ReportExportFormat,
     ReportScope,
 )
+from app.models.report_run import ReportRunStatus
 from app.reporting.field_catalog import resolve_field
 from app.reporting.filters import (
     ReportFilters,
@@ -193,3 +194,15 @@ class ReportTemplateRead(BaseModel):
     created_by: uuid.UUID | None
     created_at: datetime
     updated_at: datetime
+
+
+class ReportRunRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    org_id: int
+    report_template_id: uuid.UUID
+    report_schedule_id: uuid.UUID | None
+    status: ReportRunStatus
+    triggered_by_user_id: uuid.UUID | None
+    created_at: datetime
